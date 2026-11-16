@@ -1,0 +1,21 @@
+# Local accounts, downloader dependencies, and browser login state
+/accounts.json
+/.douyin-downloader/
+/.douyin-runtime/
+/.douyin-uv.zip
+/.env
+/.env.*
+
+# Downloaded videos and raw metadata from real posts
+/videos/
+/视频样例-*.json
+
+# Local dependencies and caches
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+
+# Operating system metadata
+.DS_Store
+Thumbs.db

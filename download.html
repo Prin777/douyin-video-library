@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>下载视频 · 本地视频库</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101113;color:#fafafa;font:16px system-ui,sans-serif}
+header{height:64px;border-bottom:1px solid #292b30;display:flex;align-items:center;justify-content:space-between;padding:0 max(20px,calc((100% - 620px)/2));gap:16px}
+a{color:#c4c7ce;text-underline-offset:4px}
+main{max-width:660px;margin:clamp(32px,9vh,100px) auto;padding:0 20px}
+h1{font-size:clamp(26px,5vw,36px);margin:0 0 24px}
+form,section{border:1px solid #333640;background:#191b20;padding:22px;border-radius:16px}
+label{display:block;font-weight:650;margin-bottom:10px}
+.row{display:flex;gap:10px}
+input,button{min-height:46px;border-radius:9px;font:inherit}
+input{flex:1;min-width:0;border:1px solid #484c57;background:#111216;color:inherit;padding:0 12px}
+button{border:0;background:#a8edcd;color:#101713;font-weight:700;padding:0 16px;cursor:pointer;white-space:nowrap}
+button:disabled{opacity:.55;cursor:default}
+section{margin-top:16px}
+p{margin:0;color:#c4c7ce;overflow-wrap:anywhere}
+#error{color:#ffb4b4;margin-top:12px}
+progress{width:100%;height:13px;margin:14px 0;accent-color:#a8edcd}
+#counts{font-variant-numeric:tabular-nums}
+@media(max-width:430px){.row{flex-direction:column}}
+</style>
+<header><strong>本地视频库</strong><a href="/">刷视频</a></header>
+<main>
+  <h1>下载作者视频</h1>
+  <form id="form">
+    <label for="url">抖音个人主页链接</label>
+    <div class="row">
+      <input id="url" type="url" required maxlength="2048" placeholder="https://www.douyin.com/user/…" autocomplete="off">
+      <button id="submit">开始下载</button>
+    </div>
+    <p id="error" role="alert" hidden></p>
+  </form>
+  <section id="task" hidden aria-label="下载进度">
+    <p id="status" role="status"></p>
+    <progress id="progress" aria-label="作品处理进度"></progress>
+    <p id="counts"></p>
+  </section>
+</main>
+<script>
+const form = document.querySelector('#form');
+const url = document.querySelector('#url');
+const submit = document.querySelector('#submit');
+const error = document.querySelector('#error');
+const task = document.querySelector('#task');
+const status = document.querySelector('#status');
+const progress = document.querySelector('#progress');
+const counts = document.querySelector('#counts');
+let timer;
+
+function showError(message) {
+  error.hidden = !message;
+  error.textContent = message;
+}
+
+function render(job) {
+  task.hidden = !job;
+  submit.disabled = job?.state === 'running';
+  if (!job) return;
+  if (!url.value) url.value = job.url;
+  status.textContent = job.message;
+  progress.hidden = job.state !== 'running';
+  if (job.total) {
+    progress.max = Math.max(job.total, job.processed);
+    progress.value = job.processed;
+  } else {
+    progress.removeAttribute('value');
+  }
+  const result = job.summary;
+  counts.textContent = result ? `下载 ${result.downloaded} · 已有 ${result.skipped} · 失败 ${result.failed}` :
+    job.total ? `已处理 ${job.processed} / ${Math.max(job.total, job.processed)} 条作品` : '';
+  if (job.state === 'running') timer = setTimeout(refresh, 1000);
+}
+
+async function request(options) {
+  const response = await fetch('/api/download', options);
+  const data = await response.json();
+  if (!response.ok) {
+    const failure = new Error(data.error || '请求失败');
+    failure.status = response.status;
+    throw failure;
+  }
+  return data.download;
+}
+
+async function refresh() {
+  try {
+    render(await request());
+    showError('');
+  } catch (failure) {
+    showError(failure.message);
+    if (failure.status === 403) submit.disabled = true;
+    else timer = setTimeout(refresh, 2500);
+  }
+}
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  clearTimeout(timer);
+  showError('');
+  submit.disabled = true;
+  try {
+    render(await request({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url.value }),
+    }));
+  } catch (failure) {
+    showError(failure.message);
+    if (failure.status === 409) timer = setTimeout(refresh, 1000);
+    else submit.disabled = failure.status === 403;
+  }
+});
+refresh();
+</script>
+</html>
