@@ -5,10 +5,12 @@
 /.douyin-uv.zip
 /.env
 /.env.*
+/.auth/
 
 # Downloaded videos and raw metadata from real posts
 /videos/
 /视频样例-*.json
+/android/build/
 
 # Local dependencies and caches
 node_modules/
@@ -19,3 +21,7 @@ __pycache__/
 # Operating system metadata
 .DS_Store
 Thumbs.db
+
+# Exported Docker images
+/video-library*.tar
+/nginx-proxy-manager-*.tar

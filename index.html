@@ -14,11 +14,13 @@ main{width:min(100%,560px);height:100vh;height:100dvh;margin:auto;background:#08
 video{width:100%;height:100%;object-fit:contain;display:block;background:#080809}
 header{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:calc(16px + env(safe-area-inset-top)) 18px 24px;background:linear-gradient(#000b,transparent);pointer-events:none}
 header strong{font-size:18px}
-header a{pointer-events:auto;text-decoration:none;background:#1b1b20c9;border:1px solid #ffffff42;border-radius:24px;padding:6px 12px}
+header button,header a{pointer-events:auto;background:#1b1b20c9;border:1px solid #ffffff42;border-radius:24px;padding:6px 12px}
 .info{position:absolute;inset:auto 0 0;display:grid;grid-template-columns:minmax(0,1fr) 54px;gap:18px;align-items:end;padding:72px 16px calc(22px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000d);pointer-events:none}
 .caption{min-width:0}
+#position{display:block;margin-bottom:7px;color:#ddd;font-variant-numeric:tabular-nums}
 .caption p{margin:7px 0 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}
 .controls{display:grid;gap:14px;justify-items:center;pointer-events:auto}
+.controls button[hidden]{display:none}
 .controls button{width:46px;height:46px;border-radius:50%;background:#24242ad9;color:#fff;border:1px solid #ffffff61;display:grid;place-items:center;padding:0}
 .controls .avatar{background:#ff2c55;color:white;border:2px solid white;font-weight:750;font-size:20px}
 .controls .sound{font-size:12px}
@@ -30,28 +32,32 @@ dialog::backdrop{background:#0009}
 .author-heading{display:flex;justify-content:space-between;align-items:start;gap:16px}
 h2{margin:0;font-size:22px}
 #author-count{margin:5px 0 16px;color:#b8b9c0}
-#close{background:#303139;border:0;border-radius:12px;padding:8px 12px}
-#works{list-style:none;padding:0;margin:0;display:grid;gap:8px}
-#works button{text-align:left;width:100%;background:#24252d;border:1px solid #34353d;border-radius:12px;padding:12px;overflow-wrap:anywhere}
+#close,#back{background:#303139;border:0;border-radius:12px;padding:8px 12px}
+#back{margin-bottom:10px}
+#works{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}
+#works button{text-align:left;width:100%;background:#24252d;border:1px solid #34353d;border-radius:12px;padding:0;overflow:hidden;overflow-wrap:anywhere}
+#works button span{display:block;padding:10px}
+#works canvas{display:block;width:100%;aspect-ratio:4/3;background:#080809}
 #works button[aria-current="true"]{border-color:#ff6d89}
 @media(min-width:760px){main{border-inline:1px solid #2a2b30}dialog{margin:auto;border-radius:22px}}
 </style>
 <main id="feed" aria-label="随机视频流">
   <video id="video" playsinline loop preload="metadata" aria-label="当前视频"></video>
-  <header><strong>随机刷</strong><a href="/download">下载</a></header>
+  <header><strong>随机刷</strong><button id="home" type="button" disabled>Home · 作者</button><a id="download-link" href="/download" hidden>下载</a><a id="roles-link" href="/roles" hidden>角色</a><button id="logout" type="button">退出</button></header>
   <p id="status" role="status">正在读取视频…</p>
   <p id="hint" role="status" hidden></p>
   <section class="info" id="info" hidden>
-    <div class="caption"><strong id="author"></strong><p id="title"></p></div>
+    <div class="caption"><small id="position" hidden aria-live="polite"></small><strong id="author"></strong><p id="title"></p></div>
     <div class="controls">
       <button class="avatar" id="avatar" type="button" aria-label="查看作者作品"></button>
+      <button id="fullscreen" type="button" aria-label="全屏播放" hidden>全屏</button>
       <button class="sound" id="sound" type="button" aria-label="开启声音">静音</button>
     </div>
   </section>
 </main>
 <dialog id="profile" aria-labelledby="author-name">
   <div class="author-heading">
-    <div><h2 id="author-name"></h2><p id="author-count"></p></div>
+    <div><button id="back" type="button" hidden>返回作者列表</button><h2 id="author-name"></h2><p id="author-count"></p></div>
     <button id="close" type="button">关闭</button>
   </div>
   <ul id="works"></ul>
@@ -74,6 +80,49 @@ let start;
 let hintTimer;
 let resumeAfterProfile = false;
 let wheelTime = -Infinity;
+const activePreviews = new Map();
+const previews = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting || !target.isConnected || !profile.open) continue;
+    previews.unobserve(target);
+    drawPreview(target);
+  }
+}, { root: profile });
+
+function drawPreview(canvas) {
+  const source = document.createElement('video');
+  const finish = () => {
+    clearTimeout(timeout);
+    activePreviews.delete(canvas);
+    source.removeAttribute('src');
+    source.load();
+  };
+  const timeout = setTimeout(finish, 10000);
+  activePreviews.set(canvas, finish);
+  source.preload = 'auto';
+  source.addEventListener('error', finish, { once: true });
+  source.addEventListener('loadeddata', () => {
+    if (Number.isFinite(source.duration) && source.duration > 0.1) {
+      source.currentTime = source.duration * (0.1 + Math.random() * 0.8);
+    } else paint();
+  }, { once: true });
+  source.addEventListener('seeked', paint, { once: true });
+  function paint() {
+    if (!activePreviews.has(canvas) || !source.videoWidth) return;
+    const scale = Math.min(canvas.width / source.videoWidth, canvas.height / source.videoHeight);
+    const width = source.videoWidth * scale;
+    const height = source.videoHeight * scale;
+    canvas.getContext('2d').drawImage(source, (canvas.width - width) / 2,
+      (canvas.height - height) / 2, width, height);
+    finish();
+  }
+  source.src = canvas.dataset.url;
+}
+
+function clearPreviews() {
+  previews.disconnect();
+  for (const finish of activePreviews.values()) finish();
+}
 
 function shuffle() {
   const items = [...videos];
@@ -88,7 +137,12 @@ function shuffle() {
 }
 
 function show(item, direction) {
-  if (!item || item === current) return;
+  if (!item) return;
+  const items = authors.get(item.author);
+  const authorNavigation = direction === 'left' || direction === 'right';
+  $('position').hidden = !authorNavigation;
+  if (authorNavigation) $('position').textContent = `${items.indexOf(item) + 1} / ${items.length}`;
+  if (item === current) return;
   current = item;
   status.hidden = true;
   $('info').hidden = false;
@@ -102,7 +156,7 @@ function show(item, direction) {
   if (direction && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     video.getAnimations().forEach(animation => animation.cancel());
     video.animate([
-      { transform: direction === 'left' ? 'translateX(10%)' : 'translateY(10%)', opacity: .5 },
+      { transform: authorNavigation ? `translateX(${direction === 'left' ? 10 : -10}%)` : 'translateY(10%)', opacity: .5 },
       { transform: 'none', opacity: 1 },
     ], { duration: 180, easing: 'ease-out' });
   }
@@ -133,39 +187,82 @@ function tell(message) {
   hintTimer = setTimeout(() => { hint.hidden = true; }, 1700);
 }
 
-function nextAuthor() {
+function stepAuthor(step) {
   const items = authors.get(current.author);
-  if (items.length < 2) return tell('这个作者只有一条视频');
-  show(items[(items.indexOf(current) + 1) % items.length], 'left');
+  show(items[(items.indexOf(current) + step + items.length) % items.length], step > 0 ? 'left' : 'right');
+  if (items.length < 2) tell('这个作者只有一条视频');
 }
 
 function previousRandom() {
   if (historyIndex > 0) show(randomHistory[--historyIndex], 'up');
 }
 
-$('avatar').onclick = () => {
-  const items = authors.get(current.author);
-  $('author-name').textContent = current.author;
+function showAuthors() {
+  clearPreviews();
+  $('back').hidden = true;
+  $('author-name').textContent = '所有作者';
+  $('author-count').textContent = authors.size + ' 位作者';
+  $('works').replaceChildren(...[...authors].map(([author, items]) =>
+    listEntry(author + ' · ' + items.length + ' 条', () => showWorks(author, true))));
+}
+
+function listEntry(label, action, preview) {
+  const row = document.createElement('li');
+  const button = document.createElement('button');
+  const text = document.createElement('span');
+  button.type = 'button';
+  text.textContent = label;
+  if (preview) button.append(preview);
+  button.append(text);
+  button.onclick = action;
+  row.append(button);
+  return row;
+}
+
+function showWorks(author, fromHome) {
+  clearPreviews();
+  const items = authors.get(author);
+  $('back').hidden = !fromHome;
+  $('author-name').textContent = author;
   $('author-count').textContent = items.length + ' 条视频';
   $('works').replaceChildren(...items.map(item => {
-    const row = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = item.title;
-    if (item === current) button.setAttribute('aria-current', 'true');
-    button.onclick = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 240;
+    canvas.height = 180;
+    canvas.dataset.url = item.url;
+    canvas.setAttribute('aria-hidden', 'true');
+    const row = listEntry(item.title, () => {
       profile.close();
-      show(item);
-    };
-    row.append(button);
+      show(item, 'left');
+    }, canvas);
+    if (item === current) row.firstElementChild.setAttribute('aria-current', 'true');
+    previews.observe(canvas);
     return row;
   }));
+  profile.scrollTop = 0;
+  if (fromHome) $('back').focus();
+}
+
+function openProfile() {
   resumeAfterProfile = !video.paused;
   video.pause();
   profile.showModal();
+}
+$('home').onclick = () => {
+  showAuthors();
+  openProfile();
+};
+$('avatar').onclick = () => {
+  showWorks(current.author, false);
+  openProfile();
+};
+$('back').onclick = () => {
+  showAuthors();
+  $('works').querySelector('button')?.focus();
 };
 $('close').onclick = () => profile.close();
 profile.onclose = () => {
+  clearPreviews();
   if (resumeAfterProfile) video.play().catch(() => {});
 };
 
@@ -191,7 +288,7 @@ feed.addEventListener('pointerup', event => {
   const dx = event.clientX - start.x;
   const dy = event.clientY - start.y;
   start = null;
-  if (Math.abs(dx) > Math.abs(dy) && dx < -44) nextAuthor();
+  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 44) stepAuthor(dx < 0 ? 1 : -1);
   else if (Math.abs(dy) >= Math.abs(dx) && dy < -44) nextRandom();
   else if (Math.abs(dy) >= Math.abs(dx) && dy > 44) previousRandom();
   else if (Math.hypot(dx, dy) < 10) togglePlayback();
@@ -203,24 +300,62 @@ feed.addEventListener('wheel', event => {
   if (now - wheelTime < 380 || Math.max(Math.abs(event.deltaX), Math.abs(event.deltaY)) < 5) return;
   wheelTime = now;
   if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-    if (event.deltaX > 0) nextAuthor();
+    stepAuthor(event.deltaX > 0 ? 1 : -1);
   } else if (event.deltaY > 0) nextRandom();
   else previousRandom();
 }, { passive: false });
 document.addEventListener('keydown', event => {
-  if (!current || profile.open || event.target.closest('button,a')) return;
+  if (!current || profile.open || (event.key === ' ' && event.target.closest('button,a'))) return;
   const action = { ArrowDown: nextRandom, ArrowUp: previousRandom,
-    ArrowRight: nextAuthor, ArrowLeft: nextAuthor, ' ': togglePlayback }[event.key];
+    ArrowRight: () => stepAuthor(1), ArrowLeft: () => stepAuthor(-1), ' ': togglePlayback }[event.key];
   if (action) {
     event.preventDefault();
     if (!event.repeat) action();
   }
 });
+function openLogin() {
+  location.replace('/login');
+}
+
+const fullscreen = $('fullscreen');
+function updateFullscreen() {
+  fullscreen.hidden = !(video.videoWidth > video.videoHeight &&
+    (document.fullscreenEnabled || video.webkitSupportsFullscreen));
+}
+video.addEventListener('loadedmetadata', updateFullscreen);
+video.addEventListener('emptied', updateFullscreen);
+fullscreen.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (document.fullscreenEnabled) await video.requestFullscreen();
+    else video.webkitEnterFullscreen();
+  } catch {
+    if (video.webkitSupportsFullscreen) video.webkitEnterFullscreen();
+  }
+};
+fetch('/api/account').then(async response => {
+  if (response.status === 401) return openLogin();
+  if (response.ok && (await response.json()).admin) {
+    $('download-link').hidden = false;
+    $('roles-link').hidden = false;
+  }
+}).catch(() => {});
+$('logout').onclick = async () => {
+  const response = await fetch('/api/logout', {
+    method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
+  });
+  if (response.ok || response.status === 401) openLogin();
+};
+
 video.onerror = () => {
+  fetch('/api/account').then(response => {
+    if (response.status === 401) openLogin();
+  }).catch(() => {});
   status.textContent = '这条视频无法播放，可以上滑切换。';
   status.hidden = false;
 };
 fetch('/api/videos').then(response => {
+  if (response.status === 401) { openLogin(); return []; }
   if (!response.ok) throw new Error();
   return response.json();
 }).then(items => {
@@ -229,8 +364,9 @@ fetch('/api/videos').then(response => {
     if (!authors.has(item.author)) authors.set(item.author, []);
     authors.get(item.author).push(item);
   }
+  $('home').disabled = !authors.size;
   if (videos.length) nextRandom();
-  else status.textContent = '视频库为空，可以先下载视频。';
+  else status.textContent = '视频库为空。';
 }).catch(() => { status.textContent = '读取视频失败，请刷新重试。'; });
 </script>
 </html>

@@ -1,0 +1,30 @@
+services:
+  video-library:
+    image: video-library:2026.11.20-r5
+    container_name: video-library
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HOST_PORT:-58080}:8080"
+      - "${LAN_ADDRESS:-192.168.110.11}:${HOST_PORT:-58080}:8080"
+    environment:
+      AUTH_ORIGIN: "${AUTH_ORIGIN:-https://morris-pan.online}"
+      AUTH_PUBLIC_HTTP_ORIGIN: "${AUTH_PUBLIC_HTTP_ORIGIN-http://morris-pan.online:${HOST_PORT:-58080}}"
+      AUTH_LAN_ORIGIN: "${AUTH_LAN_ORIGIN-http://${LAN_ADDRESS:-192.168.110.11}:${HOST_PORT:-58080}}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      WEB_SESSION_SECONDS: "${WEB_SESSION_SECONDS:-86400}"
+    volumes:
+      - type: bind
+        source: "${VIDEO_PATH:-/vol1/1000/Media/douyin/videos}"
+        target: /data/videos
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${AUTH_PATH:-/vol1/1000/Media/douyin/auth}"
+        target: /data/auth
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DOUYIN_DATA_PATH:-/vol1/1000/Media/douyin/douyin}"
+        target: /data/douyin
+        bind:
+          create_host_path: false

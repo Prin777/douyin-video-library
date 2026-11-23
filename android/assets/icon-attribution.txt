@@ -1,0 +1,4 @@
+Launcher icon adapted from Bootstrap Icons, play-circle-fill.
+https://github.com/twbs/icons/blob/main/icons/play-circle-fill.svg
+Copyright (c) 2019-2024 The Bootstrap Authors.
+Licensed under MIT. See bootstrap-icons-LICENSE.txt.

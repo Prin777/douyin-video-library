@@ -9,6 +9,16 @@ body{margin:0;background:#101113;color:#fafafa;font:16px system-ui,sans-serif}
 header{height:64px;border-bottom:1px solid #292b30;display:flex;align-items:center;justify-content:space-between;padding:0 max(20px,calc((100% - 620px)/2));gap:16px}
 a{color:#c4c7ce;text-underline-offset:4px}
 main{max-width:660px;margin:clamp(32px,9vh,100px) auto;padding:0 20px}
+h2{margin:0 0 14px;font-size:20px}
+#author-form,#douyin-login-form{border:0;padding:0;border-radius:0;display:grid;gap:10px;margin-top:18px}
+#author-form label{margin:0}
+#authors{list-style:none;margin:12px 0 0;padding:0}
+#authors li{border-top:1px solid #333640;padding:14px 0;display:grid;gap:8px;overflow-wrap:anywhere}
+#authors small{color:#c4c7ce;margin-left:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button{min-height:36px;padding:0 10px;font-size:14px}
+.secondary{background:#292c34;color:#eee;border:1px solid #484c57}
+#author-status{margin-top:12px}
 h1{font-size:clamp(26px,5vw,36px);margin:0 0 24px}
 form,section{border:1px solid #333640;background:#191b20;padding:22px;border-radius:16px}
 label{display:block;font-weight:650;margin-bottom:10px}
@@ -24,7 +34,7 @@ progress{width:100%;height:13px;margin:14px 0;accent-color:#a8edcd}
 #counts{font-variant-numeric:tabular-nums}
 @media(max-width:430px){.row{flex-direction:column}}
 </style>
-<header><strong>本地视频库</strong><a href="/">刷视频</a></header>
+<header><strong>本地视频库</strong> · <a href="/">返回播放</a> · <a href="/roles">角色配置</a></header>
 <main>
   <h1>下载作者视频</h1>
   <form id="form">
@@ -40,6 +50,34 @@ progress{width:100%;height:13px;margin:14px 0;accent-color:#a8edcd}
     <progress id="progress" aria-label="作品处理进度"></progress>
     <p id="counts"></p>
   </section>
+  <section aria-labelledby="douyin-login-heading">
+    <h2 id="douyin-login-heading">抖音登录状态</h2>
+    <p id="douyin-login-status" role="status">正在读取登录配置…</p>
+    <form id="douyin-login-form">
+      <label for="douyin-config">导入登录文件</label>
+      <p>在电脑的项目目录运行 <code>node sync.js --login</code>，登录后选择 <code>.douyin-runtime/data/config.yaml</code>。</p>
+      <div class="row">
+        <input id="douyin-config" type="file" accept=".yaml,.yml" required>
+        <button id="import-login">导入登录状态</button>
+      </div>
+    </form>
+  </section>
+  <section aria-labelledby="author-heading">
+    <h2 id="author-heading">下载作者名单</h2>
+    <p>视频库中的作者会自动显示。保存主页链接后，可以从名单直接发起下载。</p>
+    <form id="author-form">
+      <label for="author-name">作者名称</label>
+      <input id="author-name" required maxlength="255" placeholder="已有作者可点击「填写主页」">
+      <label for="author-url">抖音个人主页链接</label>
+      <input id="author-url" type="url" required maxlength="2048" placeholder="https://www.douyin.com/user/…">
+      <div class="actions">
+        <button id="save-author">保存到名单</button>
+        <button id="cancel-edit" class="secondary" type="button" hidden>取消编辑</button>
+      </div>
+    </form>
+    <p id="author-status" role="status"></p>
+    <ul id="authors" aria-label="作者列表"></ul>
+  </section>
 </main>
 <script>
 const form = document.querySelector('#form');
@@ -50,7 +88,113 @@ const task = document.querySelector('#task');
 const status = document.querySelector('#status');
 const progress = document.querySelector('#progress');
 const counts = document.querySelector('#counts');
+const authorForm = document.querySelector('#author-form');
+const authorName = document.querySelector('#author-name');
+const authorUrl = document.querySelector('#author-url');
+const authorStatus = document.querySelector('#author-status');
+const authorList = document.querySelector('#authors');
+const cancelEdit = document.querySelector('#cancel-edit');
 let timer;
+let busy = false;
+let updatingAuthors = false;
+let authorLoad = 0;
+
+function setBusy(value) {
+  busy = value;
+  submit.disabled = value;
+  authorList.querySelectorAll('[data-download]').forEach(button => { button.disabled = value; });
+}
+
+function resetEditor() {
+  authorForm.reset();
+  authorName.readOnly = false;
+  cancelEdit.hidden = true;
+}
+
+function editAuthor(author) {
+  authorName.value = author.name;
+  authorName.readOnly = true;
+  authorUrl.value = author.url || '';
+  cancelEdit.hidden = false;
+  authorUrl.focus();
+}
+
+function action(label, handler, download = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.className = download ? '' : 'secondary';
+  if (download) {
+    button.dataset.download = '';
+    button.disabled = busy;
+  }
+  button.onclick = handler;
+  return button;
+}
+
+function authorRow(author) {
+  const row = document.createElement('li');
+  const title = document.createElement('div');
+  const name = document.createElement('strong');
+  name.textContent = author.name;
+  const count = document.createElement('small');
+  count.textContent = author.videos ? `已入库 ${author.videos} 条` : '暂无入库视频';
+  title.append(name, count);
+  const homepage = document.createElement(author.url ? 'a' : 'p');
+  if (author.url) {
+    homepage.href = author.url;
+    homepage.target = '_blank';
+    homepage.rel = 'noopener noreferrer';
+  }
+  homepage.textContent = author.url || '未备注主页';
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  actions.append(action(author.url ? '编辑主页' : '填写主页', () => editAuthor(author)));
+  if (author.url) {
+    actions.prepend(action('下载', () => startDownload({ name: author.name }, author.url), true));
+    actions.append(action('移出名单', () => {
+      if (confirm(`将「${author.name}」移出名单？已下载的视频会保留。`)) {
+        updateAuthor({ action: 'remove', name: author.name });
+      }
+    }));
+  }
+  row.append(title, homepage, actions);
+  return row;
+}
+
+async function loadAuthors(message = '') {
+  const load = ++authorLoad;
+  try {
+    const { authors } = await request('/api/download-authors');
+    if (load !== authorLoad) return;
+    authorList.replaceChildren(...authors.map(authorRow));
+    authorStatus.textContent = message || (authors.length ? '' : '目前没有作者。');
+  } catch (failure) {
+    if (load === authorLoad) authorStatus.textContent = failure.message;
+  }
+}
+
+async function updateAuthor(body) {
+  if (updatingAuthors) return;
+  updatingAuthors = true;
+  document.querySelector('#save-author').disabled = true;
+  try {
+    await request('/api/download-authors', body);
+    if (body.action === 'save' || authorName.value === body.name) resetEditor();
+    await loadAuthors(body.action === 'save' ? '已保存主页' : '已移出下载名单');
+  } catch (failure) {
+    authorStatus.textContent = failure.message;
+  } finally {
+    updatingAuthors = false;
+    document.querySelector('#save-author').disabled = false;
+  }
+}
+
+authorForm.addEventListener('submit', event => {
+  event.preventDefault();
+  updateAuthor({ action: 'save', name: authorName.value, url: authorUrl.value });
+});
+cancelEdit.onclick = resetEditor;
 
 function showError(message) {
   error.hidden = !message;
@@ -59,7 +203,9 @@ function showError(message) {
 
 function render(job) {
   task.hidden = !job;
-  submit.disabled = job?.state === 'running';
+  const wasBusy = busy;
+  setBusy(job?.state === 'running');
+  if (wasBusy && job && !busy) loadAuthors();
   if (!job) return;
   if (!url.value) url.value = job.url;
   status.textContent = job.message;
@@ -76,45 +222,87 @@ function render(job) {
   if (job.state === 'running') timer = setTimeout(refresh, 1000);
 }
 
-async function request(options) {
-  const response = await fetch('/api/download', options);
+async function request(route, body) {
+  const response = await fetch(route, body && {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (response.status === 401) location.replace('/login?next=%2Fdownload');
   const data = await response.json();
   if (!response.ok) {
     const failure = new Error(data.error || '请求失败');
     failure.status = response.status;
     throw failure;
   }
-  return data.download;
+  return data;
 }
 
 async function refresh() {
   try {
-    render(await request());
+    render((await request('/api/download')).download);
     showError('');
   } catch (failure) {
     showError(failure.message);
-    if (failure.status === 403) submit.disabled = true;
+    if (failure.status === 403) setBusy(true);
     else timer = setTimeout(refresh, 2500);
   }
 }
 
-form.addEventListener('submit', async event => {
-  event.preventDefault();
+async function startDownload(body, link) {
+  if (busy) return;
   clearTimeout(timer);
   showError('');
-  submit.disabled = true;
+  setBusy(true);
+  url.value = link;
   try {
-    render(await request({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: url.value }),
-    }));
+    render((await request('/api/download', body)).download);
   } catch (failure) {
     showError(failure.message);
     if (failure.status === 409) timer = setTimeout(refresh, 1000);
-    else submit.disabled = failure.status === 403;
+    else setBusy(failure.status === 403);
   }
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  startDownload({ url: url.value }, url.value);
 });
+const douyinConfig = document.querySelector('#douyin-config');
+const douyinStatus = document.querySelector('#douyin-login-status');
+const importButton = document.querySelector('#import-login');
+const loginRoute = '/api/douyin-login';
+
+async function loadDouyinStatus() {
+  try {
+    const { configured } = await request(loginRoute);
+    douyinStatus.textContent = configured ? '已保存登录状态。是否有效以下载结果为准。' : '尚未配置抖音登录。';
+  } catch (failure) {
+    douyinStatus.textContent = failure.message;
+  }
+}
+
+document.querySelector('#douyin-login-form').onsubmit = async event => {
+  event.preventDefault();
+  const file = douyinConfig.files[0];
+  if (!file || file.size > 128 * 1024) {
+    douyinStatus.textContent = '请选择不超过 128 KB 的 config.yaml 文件。';
+    return;
+  }
+  importButton.disabled = true;
+  douyinStatus.textContent = '正在导入…';
+  try {
+    await request(loginRoute, { config: await file.text() });
+    douyinConfig.value = '';
+    douyinStatus.textContent = '已导入登录状态，可以开始下载。';
+  } catch (failure) {
+    douyinStatus.textContent = failure.message;
+  } finally {
+    importButton.disabled = false;
+  }
+};
+
+setBusy(true);
 refresh();
+loadAuthors();
+loadDouyinStatus();
 </script>
 </html>
