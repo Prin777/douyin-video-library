@@ -19,7 +19,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
-    private static final String HOME = "https://morris-pan.online/";
+    private static final Uri HOME = Uri.parse("https://video.morris-pan.online:58443/");
     private WebView browser;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
         FrameLayout screen = new FrameLayout(this);
         browser = new WebView(this);
         browser.setBackgroundColor(Color.rgb(17, 18, 22));
-        browser.getSettings().setUserAgentString(browser.getSettings().getUserAgentString() + " VideoLibraryAndroid/1.2");
+        browser.getSettings().setUserAgentString(browser.getSettings().getUserAgentString() + " VideoLibraryAndroid/1.3");
         browser.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
@@ -86,8 +86,8 @@ public final class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
                 return !"https".equals(url.getScheme())
-                    || !"morris-pan.online".equalsIgnoreCase(url.getHost())
-                    || (url.getPort() != -1 && url.getPort() != 443);
+                    || !HOME.getHost().equalsIgnoreCase(url.getHost())
+                    || url.getPort() != HOME.getPort();
             }
 
             @Override
@@ -122,7 +122,7 @@ public final class MainActivity extends Activity {
 
     private void openHome() {
         errorPanel.setVisibility(View.GONE);
-        browser.loadUrl(HOME);
+        browser.loadUrl(HOME.toString());
     }
 
     @Override
