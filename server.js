@@ -7,6 +7,7 @@ const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const openAuth = require('./auth');
 const profileUrl = require('./profile-url');
+const { sharedProfileUrl } = profileUrl;
 
 const library = path.resolve(process.env.VIDEO_DIR || path.join(__dirname, 'videos'));
 const types = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4v': 'video/mp4' };
@@ -133,17 +134,21 @@ async function downloads(req, res, auth) {
   if (download?.state === 'running') return json(res, 409, { error: '已有下载任务在运行' });
   if (req.headers['content-type'] !== 'application/json') return json(res, 415, { error: '请求格式无效' });
   let link;
+  let fromList = false;
+  let latest = false;
   try {
     const body = await readJson(req, 8192);
     if (typeof body?.name === 'string') {
       const author = auth.downloadAuthors().find(item => item.name === body.name);
       if (!author) return json(res, 404, { error: '该作者已从下载名单移除，请刷新后重试' });
       link = author.url;
+      fromList = true;
+      latest = body.latest === true;
     } else {
-      link = profileUrl(body?.url);
+      link = sharedProfileUrl(body?.url);
     }
   } catch {
-    return json(res, 400, { error: '请输入有效的抖音个人主页链接' });
+    return json(res, 400, { error: '未找到抖音主页链接，请粘贴主页分享文案或链接' });
   }
   if (download?.state === 'running') return json(res, 409, { error: '已有下载任务在运行' });
 
@@ -151,11 +156,24 @@ async function downloads(req, res, auth) {
 
   const job = download = { state: 'running', url: link, total: null, processed: 0, summary: null,
     message: '正在读取作者的作品列表…' };
-  const child = spawn(process.execPath, [path.join(__dirname, 'sync.js'), '--url', link], {
+  const child = spawn(process.execPath, [path.join(__dirname, 'sync.js'), '--url', link, ...(latest ? ['--latest'] : [])], {
     cwd: __dirname, env: { ...process.env, VIDEO_DIR: library, DOUYIN_DATA_DIR: douyinData }, windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  let saveHomepage;
   createInterface({ input: child.stdout }).on('line', line => {
+    if (!fromList && !saveHomepage && line.startsWith('作者目录 ')) {
+      try {
+        const name = JSON.parse(line.slice('作者目录 '.length));
+        if (typeof name === 'string' && name.length && name.length <= 255) {
+          saveHomepage = auth.updateDownloadAuthor(name, link, true).catch(() => {
+            job.homepageSaveFailed = true;
+          });
+        }
+      } catch {
+        // Ignore invalid output from the downloader.
+      }
+    }
     const total = /^已找到 (\d+) 条作品/.exec(line);
     const processed = /^已(?:处理|跳过) (\d+) 条/.exec(line);
     const summary = /^下载 (\d+)，跳过 (\d+)，失败 (\d+)/.exec(line);
@@ -172,13 +190,17 @@ async function downloads(req, res, auth) {
     }
   });
   let loginRequired = false;
+  let missingMediaTools = false;
   createInterface({ input: child.stderr }).on('line', line => {
+    if (line.startsWith('RuntimeError: 请安装 FFmpeg 和 FFprobe')) missingMediaTools = true;
     if (/登录|403/.test(line)) loginRequired = true;
   });
   child.on('error', () => { job.message = '无法启动下载程序'; });
-  child.on('close', code => {
+  child.on('close', async code => {
+    if (saveHomepage) await saveHomepage;
     job.state = code === 0 ? 'complete' : 'failed';
-    if (code === 0) job.message = '同步完成';
+    if (code === 0) job.message = latest && job.summary?.downloaded === 0 ? '没有发现本地缺少的新视频' : '同步完成';
+    else if (missingMediaTools) job.message = '未找到 FFmpeg 或 FFprobe，安装或配置后再试';
     else if (loginRequired) job.message = '抖音登录可能缺失或已失效。请在电脑重新登录，导入新的 config.yaml 后再重试';
     else if (!job.summary) job.message = '同步失败，请检查下载环境和抖音连接后重试';
     else job.message = '部分作品同步失败，可以重试';
@@ -263,8 +285,17 @@ async function main() {
         await auth.logout(res, identity);
         return json(res, 200, {});
       }
-      if (['/download', '/api/download', '/api/download-authors', '/api/douyin-login', '/roles', '/api/roles'].includes(url) && !identity.user.admin) {
+      if (['/download', '/api/download', '/api/download-authors', '/api/download-link', '/api/douyin-login', '/roles', '/api/roles'].includes(url) && !identity.user.admin) {
         return json(res, 403, { error: '仅管理员可访问' });
+      }
+      if (url === '/api/download-link') {
+        if (req.method !== 'POST') return json(res, 405, { error: '请求方式无效' });
+        const body = await readJson(req, 8192);
+        try {
+          return json(res, 200, { url: sharedProfileUrl(body?.text) });
+        } catch (error) {
+          return json(res, 400, { error: error.message });
+        }
       }
       if (url === '/api/download') return await downloads(req, res, auth);
       if (url === '/api/douyin-login') return await douyinLogin(req, res);

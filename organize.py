@@ -98,9 +98,16 @@ def set_publish_time(file, timestamp):
                 raise ctypes.WinError(ctypes.get_last_error())
 
 
-def organize(root, legacy, scope, items, ffmpeg, ffprobe):
+def author_directory(item):
+    author = item.get('author') or {}
+    return clean_name(author.get('nickname') or '', '作者-' + str(author.get('uid') or '未知'), 45)
+
+
+def organize(root, legacy, scope, items, ffmpeg, ffprobe, work_ids=None):
     count = 0
     for work_id, recorded in config.load_history().get(scope, {}).items():
+        if work_ids is not None and work_id not in work_ids:
+            continue
         source = (root / recorded).resolve()
         if not source.is_file():
             source = (legacy / recorded).resolve()
@@ -111,8 +118,7 @@ def organize(root, legacy, scope, items, ffmpeg, ffprobe):
             print(f'未取得作品 {work_id} 的详情，保留原文件', flush=True)
             config.mark_downloaded(root, scope, {work_id: str(source)})
             continue
-        author = item.get('author') or {}
-        directory = root / clean_name(author.get('nickname') or '', '作者-' + str(author.get('uid') or '未知'), 45)
+        directory = root / author_directory(item)
         caption = TOPIC.sub('', EMOJI.sub('', item.get('desc') or ''))
         title = clean_name(caption, '作品-' + work_id, 130)
         target = directory / (title + source.suffix.lower())
@@ -139,7 +145,42 @@ def organize(root, legacy, scope, items, ffmpeg, ffprobe):
     return count
 
 
-async def main(root, legacy, url):
+def recover_local_history(root, scope, items, ffprobe):
+    history = config.load_history().get(scope, {})
+    missing = {work_id for work_id in items if not history.get(work_id) or
+               not (root / history[work_id]).is_file()}
+    if not missing:
+        return
+    recovered = {}
+    for name in {author_directory(item) for item in items.values()}:
+        directory = root / name
+        if not directory.resolve().is_relative_to(root):
+            continue
+        for video in directory.iterdir() if directory.is_dir() else ():
+            if not video.is_file() or video.suffix.lower() not in ('.mp4', '.m4v', '.webm'):
+                continue
+            if not video.resolve().is_relative_to(root):
+                continue
+            probe = subprocess.run(
+                [ffprobe, '-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'json', str(video)],
+                check=False, capture_output=True, encoding='utf-8', errors='replace',
+            )
+            if probe.returncode:
+                continue
+            comment = json.loads(probe.stdout).get('format', {}).get('tags', {}).get('comment', '')
+            match = re.search(r'(?m)^https://www\.douyin\.com/video/(\d+)\s*$', comment)
+            if match and match[1] in missing:
+                recovered[match[1]] = str(video)
+                missing.remove(match[1])
+                if not missing:
+                    break
+        if not missing:
+            break
+    if recovered:
+        config.mark_downloaded(root, scope, recovered)
+
+
+async def main(root, legacy, url, latest=False):
     ffmpeg = os.environ.get('DOUYIN_FFMPEG') or shutil.which('ffmpeg')
     ffprobe = shutil.which('ffprobe')
     if ffmpeg and not ffprobe:
@@ -163,16 +204,23 @@ async def main(root, legacy, url):
     if not items:
         raise RuntimeError('未取得作品列表，请检查登录状态')
     print(f'已找到 {len(items)} 条作品，正在检查本地视频', flush=True)
-    count = organize(root, legacy, scope, items, ffmpeg, ffprobe)
-    print(f'已整理 {count} 个已有视频', flush=True)
+    author_item = next((item for item in items.values() if (item.get('author') or {}).get('uid')), None)
+    if author_item:
+        print('作者目录 ' + json.dumps(author_directory(author_item), ensure_ascii=False), flush=True)
+    if latest:
+        recover_local_history(root, scope, items, ffprobe)
+    else:
+        count = organize(root, legacy, scope, items, ffmpeg, ffprobe)
+        print(f'已整理 {count} 个已有视频', flush=True)
     result = await core.download_user_posts('https://www.douyin.com/user/' + sec_id, cfg, max_counts=0,
                                             on_progress=lambda _, __, message: print(message, flush=True))
     if result['download_count']:
-        organize(root, legacy, scope, items, ffmpeg, ffprobe)
+        new_ids = {str(work['aweme_id']) for work in result['downloaded']} if latest else None
+        organize(root, legacy, scope, items, ffmpeg, ffprobe, new_ids)
     print(f"下载 {result['download_count']}，跳过 {len(result['skipped'])}，失败 {len(result['failed'])}")
     return bool(result['failed'])
 
 
 if __name__ == '__main__':
     root, legacy = (Path(arg).resolve() for arg in sys.argv[1:3])
-    sys.exit(asyncio.run(main(root, legacy, sys.argv[3])))
+    sys.exit(asyncio.run(main(root, legacy, sys.argv[3], latest='--latest' in sys.argv[4:])))

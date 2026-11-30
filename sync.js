@@ -12,6 +12,18 @@ env.PYTHONIOENCODING = 'utf-8';
 if (python === localPython && !env.DOUYIN_DATA_DIR) {
   env.DOUYIN_DATA_DIR = path.join(runtime, 'data');
 }
+const bundledTools = path.join(runtime, 'ffmpeg');
+if (process.platform === 'win32' && !env.DOUYIN_FFMPEG && fs.existsSync(bundledTools)) {
+  const directories = fs.readdirSync(bundledTools, { withFileTypes: true });
+  const bin = directories.filter(entry => entry.isDirectory())
+    .map(entry => path.join(bundledTools, entry.name, 'bin'))
+    .find(folder => ['ffmpeg.exe', 'ffprobe.exe'].every(file => fs.existsSync(path.join(folder, file))));
+  if (bin) {
+    const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') || 'PATH';
+    env[pathKey] = [bin, env[pathKey]].filter(Boolean).join(path.delimiter);
+    env.DOUYIN_FFMPEG = path.join(bin, 'ffmpeg.exe');
+  }
+}
 const filename = process.argv[2] || path.join(__dirname, 'accounts.json');
 if (process.argv[2] === '--login') {
   const login = spawnSync(python, ['-m', 'douyin_tool', '--login'], { stdio: 'inherit', env });
@@ -36,7 +48,8 @@ try {
     console.log('同步 ' + name);
     const result = spawnSync(python,
       [path.join(__dirname, 'organize.py'), library,
-        process.argv[2] === '--url' ? library : path.join(library, name), profileUrl(url)],
+        process.argv[2] === '--url' ? library : path.join(library, name), profileUrl(url),
+        ...(process.argv[2] === '--url' && process.argv[4] === '--latest' ? ['--latest'] : [])],
       { stdio: 'inherit', env });
     if (result.status !== 0) {
       console.error(name + ' 同步失败', result.error?.message || result.status);

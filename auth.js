@@ -195,11 +195,13 @@ async function openAuth() {
     for (const [key, session] of sessions) if (session.name === name) sessions.delete(key);
   }
 
-  function updateDownloadAuthor(name, url) {
+  function updateDownloadAuthor(name, url, onlyIfMissing = false) {
     return save(draft => {
       const authors = draft.downloadAuthors || [];
+      if (onlyIfMissing && authors.some(author => author.name === name)) return false;
       draft.downloadAuthors = authors.filter(author => author.name !== name);
       if (url) draft.downloadAuthors.push({ name, url });
+      return true;
     });
   }
 

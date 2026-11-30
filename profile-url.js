@@ -9,4 +9,19 @@ function profileUrl(value) {
   return link.origin + link.pathname;
 }
 
+function sharedProfileUrl(text) {
+  if (typeof text === 'string' && text.length <= 2048) {
+    const candidates = text.match(/https(?:\\)?:\/\/[^\s<>"'，。！？；、（）【】《》]+/gi) || [];
+    for (const candidate of candidates) {
+      try {
+        return profileUrl(candidate.replace(/\\:/, ':').replace(/[),.!;:\]}]+$/, ''));
+      } catch {
+        // Skip other URLs in the share message.
+      }
+    }
+  }
+  throw new Error('未找到抖音主页链接，请粘贴主页分享文案或链接');
+}
+
 module.exports = profileUrl;
+module.exports.sharedProfileUrl = sharedProfileUrl;
