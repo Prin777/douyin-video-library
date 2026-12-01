@@ -163,6 +163,7 @@ async function openAuth() {
     const result = await save(draft => {
       if (action === 'role' && Array.isArray(body.authors) &&
         body.authors.every(author => typeof author === 'string')) {
+        if (body.createOnly === true && draft.roles.some(role => role.name === name)) return false;
         draft.roles = draft.roles.filter(role => role.name !== name);
         draft.roles.push({ name, authors: [...new Set(body.authors)] });
         return true;

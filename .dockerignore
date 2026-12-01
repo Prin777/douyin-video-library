@@ -3,10 +3,11 @@
 !server.js
 !profile-url.js
 !index.html
-!download.html
 !sync.js
 !organize.py
 !auth.js
-!login.html
-!roles.html
+!package.json
+!package-lock.json
+!frontend/
+!frontend/**
 !douyin-login.py

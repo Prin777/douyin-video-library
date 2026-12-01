@@ -1,0 +1,16 @@
+{
+  "name": "douyin-video-library",
+  "private": true,
+  "scripts": {
+    "build": "esbuild frontend/main.jsx --bundle --minify --jsx=automatic --target=chrome90,safari16 --outfile=dist/app.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "radix-ui": "1.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

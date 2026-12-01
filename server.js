@@ -251,10 +251,14 @@ async function media(req, res, url, identity) {
 async function main() {
   await fs.mkdir(library, { recursive: true });
   const auth = await openAuth();
-  const loginPage = await fs.readFile(path.join(__dirname, 'login.html'));
-  const rolesPage = await fs.readFile(path.join(__dirname, 'roles.html'));
   const page = await fs.readFile(path.join(__dirname, 'index.html'));
-  const downloadPage = await fs.readFile(path.join(__dirname, 'download.html'));
+  const assets = new Map(await Promise.all([
+    ['/app.js', 'text/javascript; charset=utf-8'],
+    ['/app.css', 'text/css; charset=utf-8'],
+  ].map(async ([url, type]) => [url, {
+    type,
+    content: await fs.readFile(path.join(__dirname, 'dist', url.slice(1))),
+  }])));
   const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT || 8080);
   http.createServer(async (req, res) => {
@@ -267,7 +271,9 @@ async function main() {
       if (!read && (req.headers.origin !== auth.expectedOrigin(req) || req.headers['content-type'] !== 'application/json')) {
         return json(res, 403, { error: '请求来源或格式无效' });
       }
-      if (url === '/login' && read) return html(loginPage);
+      const asset = read && assets.get(url);
+      if (asset) return res.writeHead(200, { 'Content-Type': asset.type }).end(req.method === 'HEAD' ? undefined : asset.content);
+      if (url === '/login' && read) return html(page);
       const identity = auth.identify(req, res);
       if (url === '/api/login' && req.method === 'POST') {
         const body = await readJson(req, 4096);
@@ -306,9 +312,7 @@ async function main() {
         return json(res, 200, {});
       }
       if (!read) return res.writeHead(405).end();
-      if (url === '/') return html(page);
-      if (url === '/download') return html(downloadPage);
-      if (url === '/roles') return html(rolesPage);
+      if (['/', '/download', '/roles'].includes(url)) return html(page);
       if (url === '/api/account') return json(res, 200, { admin: !!identity.user.admin });
       if (url === '/api/roles') {
         const authors = [...new Set((await catalog()).map(video => video.author))].sort();

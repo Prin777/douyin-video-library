@@ -1,4 +1,11 @@
 ARG NODE_IMAGE=node:22-bookworm-slim
+FROM ${NODE_IMAGE} AS frontend-build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY frontend/ ./frontend/
+RUN npm run build
+
 FROM ${NODE_IMAGE}
 
 RUN apt-get update \
@@ -10,7 +17,8 @@ RUN apt-get update \
     && install -d -o node -g node /data/videos /data/douyin /data/auth
 
 WORKDIR /app
-COPY auth.js login.html roles.html server.js profile-url.js index.html download.html sync.js organize.py douyin-login.py ./
+COPY auth.js server.js profile-url.js index.html sync.js organize.py douyin-login.py ./
+COPY --from=frontend-build /app/dist ./dist
 
 ENV AUTH_ORIGIN=https://morris-pan.online \
     AUTH_PUBLIC_HTTP_ORIGIN=http://morris-pan.online:58080 \
