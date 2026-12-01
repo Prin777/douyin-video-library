@@ -26,7 +26,7 @@ export function Login() {
     <Field id="name" label="账号"><input id="name" name="name" autoComplete="username" required /></Field>
     <Field id="password" label="密码"><input id="password" name="password" type="password" autoComplete="current-password" required /></Field>
     {android && <Check checked={device} onCheckedChange={setDevice}>在这台 Android 设备上保持登录</Check>}
-    <button disabled={busy}>{busy ? '正在登录…' : '登录'}</button>
     <p className="error" role="alert">{message}</p>
+    <button disabled={busy}>{busy ? '正在登录…' : '登录'}</button>
   </form></main>;
 }

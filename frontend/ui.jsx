@@ -51,8 +51,8 @@ export function RowMenu({ name, actions, disabled }) {
   return <DropdownMenu.Root modal={false}>
     <DropdownMenu.Trigger ref={trigger} className="secondary menu-trigger" aria-label={name} disabled={disabled}>⋯</DropdownMenu.Trigger>
     <DropdownMenu.Portal><DropdownMenu.Content className="row-menu" align="end" sideOffset={6} collisionPadding={12}>
-      {actions.map(({ label, select, href, danger }) => href
-        ? <DropdownMenu.Item key={label} className="option" asChild><a href={href} target="_blank" rel="noopener noreferrer">{label}</a></DropdownMenu.Item>
+      {actions.map(({ label, select, href, danger, external }) => href
+        ? <DropdownMenu.Item key={label} className="option" asChild><a href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{label}</a></DropdownMenu.Item>
         : <DropdownMenu.Item key={label} className={danger ? 'option destructive' : 'option'} onSelect={() => select(trigger.current)}>{label}</DropdownMenu.Item>)}
     </DropdownMenu.Content></DropdownMenu.Portal>
   </DropdownMenu.Root>;

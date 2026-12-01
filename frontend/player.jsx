@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, Toggle } from 'radix-ui';
-import { request } from './ui';
+import { request, RowMenu } from './ui';
 
 function Preview({ url }) {
   const ref = useRef(null);
@@ -168,7 +168,8 @@ export function Player() {
       else previousRandom();
     }
     function keydown(event) {
-      if (!current || profile || (event.key === ' ' && event.target.closest('button,a'))) return;
+      if (!current || profile || event.defaultPrevented || event.target.closest('[role="menu"]') ||
+        (event.key === ' ' && event.target.closest('button,a'))) return;
       const action = {
         ArrowDown: () => nextRandom(), ArrowUp: previousRandom,
         ArrowRight: () => stepAuthor(1), ArrowLeft: () => stepAuthor(-1), ' ': togglePlayback,
@@ -216,12 +217,18 @@ export function Player() {
     }
   }
 
+  async function logout() {
+    try { await request('/api/logout', {}); location.replace('/login'); }
+    catch (error) { setStatus(error.message); }
+  }
+
   const works = profile?.author == null ? [] : authors.get(profile.author);
   const sameAuthor = current ? authors.get(current.author) : [];
   return <>
     <main id="feed" ref={feed} aria-label="随机视频流"
       onPointerDown={event => {
-        if (!current || !event.isPrimary || event.button !== 0 || event.target.closest('button,a')) return;
+        if (!current || !event.isPrimary || event.button !== 0 ||
+          !event.currentTarget.contains(event.target) || event.target.closest('button,a')) return;
         pointer.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
@@ -248,11 +255,12 @@ export function Player() {
         }} />
       <header><strong>随机刷</strong>
         <button disabled={!authors.size} onClick={event => openProfile(event, null)}>作者</button>
-        {admin && <><a href="/download">下载</a><a href="/roles">角色</a></>}
-        <button onClick={async () => {
-          try { await request('/api/logout', {}); location.replace('/login'); }
-          catch (error) { setStatus(error.message); }
-        }}>退出</button>
+        {admin && <><a className="player-desktop-action" href="/download">下载</a><a className="player-desktop-action" href="/roles">角色</a></>}
+        <button className="player-desktop-action" onClick={logout}>退出</button>
+        <div className="player-mobile-menu"><RowMenu name="管理菜单" actions={[
+          ...(admin ? [{ label: '下载', href: '/download' }, { label: '角色配置', href: '/roles' }] : []),
+          { label: '退出', select: logout },
+        ]} /></div>
       </header>
       {status && <p id="status" role="status">{status}</p>}
       {hint && <p id="hint" role="status">{hint}</p>}

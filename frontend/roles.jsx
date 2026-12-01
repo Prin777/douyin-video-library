@@ -16,7 +16,7 @@ function RoleSelect({ id, value, onChange, roles, placeholder, required, disable
 const route = '/api/roles';
 const matches = (name, query) => name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 
-function RoleEditor({ config, save, busy }) {
+function RoleEditor({ config, save, busy, status, clearStatus }) {
   const [draft, setDraft] = useState(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
@@ -52,9 +52,8 @@ function RoleEditor({ config, save, busy }) {
     }
   }
 
-  return <div className="role-layout">
-    <section className="panel stack">
-      <div className="section-heading"><h2>角色</h2>
+  return <section className="panel stack">
+      <div className="section-heading"><h2>修改角色权限</h2>
         <Dialog.Root open={creating} onOpenChange={open => {
           if (busy) return;
           setCreating(open);
@@ -72,36 +71,30 @@ function RoleEditor({ config, save, busy }) {
           </Dialog.Content></Dialog.Portal>
         </Dialog.Root>
       </div>
-      {config.roles.length ? <ul className="role-list">{config.roles.map(role => <li key={role.name}>
-        <button className="secondary" aria-pressed={current?.name === role.name} disabled={busy} onClick={() => choose(role)}>
-          <span>{role.name}</span><small>{role.authors.length} 位作者</small>
-        </button>
-      </li>)}</ul> : <p>还没有角色。</p>}
-    </section>
-    <section className="panel stack">
-      <h2>修改角色权限</h2>
       <form className="stack" onSubmit={submit}>
-        <Field id="edit-role" label="选择角色"><RoleSelect id="edit-role" value={current?.name ?? ''}
-          onChange={name => choose(config.roles.find(role => role.name === name))} roles={config.roles}
+        <div className="role-picker"><Field id="edit-role" label="选择角色"><RoleSelect id="edit-role" value={current?.name ?? ''}
+          onChange={name => { clearStatus(); choose(config.roles.find(role => role.name === name)); }} roles={config.roles}
           placeholder="暂无可选角色" disabled={busy || !config.roles.length} /></Field>
+        </div>
         {current ? <><fieldset className="permission-list"><legend>可观看的作者 · 已选 {selected.size} 位</legend>
           <div className="filter-bar">
             <input type="search" aria-label="搜索可观看的作者" placeholder="搜索作者" value={query} onChange={event => setQuery(event.target.value)} />
             <Check checked={onlySelected} onCheckedChange={setOnlySelected}>仅看已选</Check>
           </div>
           {visible.length ? <div className="checks">{visible.map(author =>
-            <Check key={author} checked={selected.has(author)} onCheckedChange={checked => setDraft({
-              role: current.name, authors: checked ? [...authors, author] : authors.filter(item => item !== author),
-            })}>{author}</Check>
+            <Check key={author} checked={selected.has(author)} onCheckedChange={checked => {
+              clearStatus();
+              setDraft({ role: current.name, authors: checked ? [...authors, author] : authors.filter(item => item !== author) });
+            }}>{author}</Check>
           )}</div> : <p>{config.authors.length || authors.length ? '没有匹配的作者。' : '视频库还没有作者。'}</p>}
         </fieldset>
-        <button disabled={busy || !dirty}>保存角色</button></> : <p>请先新建角色。</p>}
+        <div className="actions"><button disabled={busy || !dirty}>保存角色</button><p className="feedback" role="status">{status}</p></div>
+        </> : <p>请先新建角色。</p>}
       </form>
-    </section>
-  </div>;
+  </section>;
 }
 
-function Accounts({ config, save, busy, showRoles }) {
+function Accounts({ config, save, busy, showRoles, status }) {
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState(null);
   const [role, setRole] = useState('');
@@ -135,6 +128,7 @@ function Accounts({ config, save, busy, showRoles }) {
     <div className="section-heading"><h2>现有账号</h2>
       <button ref={addButton} disabled={busy} onClick={event => edit(event.currentTarget)}>新建账号</button>
     </div>
+    <p className="feedback" role="status">{status}</p>
     {!config.roles.length && <p>创建角色后即可新增账号。</p>}
     <input type="search" aria-label="搜索账号" placeholder="搜索账号或角色" value={query} onChange={event => setQuery(event.target.value)} />
     {!accounts.length && <p>{config.users.length ? '没有匹配的账号。' : '还没有账号。'}</p>}
@@ -192,12 +186,16 @@ export function Roles() {
     }
   }
 
+  function switchTab(value) {
+    setStatus('');
+    setTab(value);
+  }
+
   return <Layout title="角色配置">
-    <p role="status">{status || (!config ? '正在读取配置…' : '')}</p>
-    {config && <Tabs.Root value={tab} onValueChange={setTab}>
+    {!config ? <p role="status">{status || '正在读取配置…'}</p> : <Tabs.Root value={tab} onValueChange={switchTab}>
       <Tabs.List className="tabs" aria-label="角色配置"><Tabs.Trigger value="roles">作者权限</Tabs.Trigger><Tabs.Trigger value="users">账号管理</Tabs.Trigger></Tabs.List>
-      <Tabs.Content value="roles" className="role-tab" forceMount><RoleEditor config={config} save={save} busy={busy} /></Tabs.Content>
-      <Tabs.Content value="users"><Accounts config={config} save={save} busy={busy} showRoles={() => setTab('roles')} /></Tabs.Content>
+      <Tabs.Content value="roles" className="role-tab" forceMount><RoleEditor config={config} save={save} busy={busy} status={status} clearStatus={() => setStatus('')} /></Tabs.Content>
+      <Tabs.Content value="users"><Accounts config={config} save={save} busy={busy} status={status} showRoles={() => switchTab('roles')} /></Tabs.Content>
     </Tabs.Root>}
   </Layout>;
 }

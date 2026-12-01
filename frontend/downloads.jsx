@@ -7,11 +7,11 @@ const authorsRoute = '/api/download-authors';
 const loginRoute = '/api/douyin-login';
 
 function DouyinLogin() {
-  const [status, setStatus] = useState('正在读取登录配置…');
+  const [configured, setConfigured] = useState(null);
+  const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    request(loginRoute).then(({ configured }) => setStatus(configured
-      ? '已保存登录状态。是否有效以下载结果为准。' : '尚未配置抖音登录。')).catch(error => setStatus(error.message));
+    request(loginRoute).then(data => setConfigured(data.configured)).catch(error => setStatus(error.message));
   }, []);
 
   async function submit(event) {
@@ -24,6 +24,7 @@ function DouyinLogin() {
     try {
       await request(loginRoute, { config: await file.text() });
       form.reset();
+      setConfigured(true);
       setStatus('已导入登录状态，可以开始下载。');
     } catch (error) {
       setStatus(error.message);
@@ -32,8 +33,11 @@ function DouyinLogin() {
     }
   }
 
-  return <Collapsible.Root className="panel stack">
-    <Collapsible.Trigger className="disclosure"><span>抖音登录设置</span><span aria-hidden="true">⌄</span></Collapsible.Trigger>
+  return <Collapsible.Root className="login-settings">
+    <Collapsible.Trigger className="disclosure"><span>抖音登录设置</span>
+      <span className="disclosure-meta"><span role="status">{configured === null ? (status ? '读取失败' : '读取中…') : configured ? '已配置' : '未配置'}</span>
+        <span className="disclosure-arrow" aria-hidden="true">⌄</span></span>
+    </Collapsible.Trigger>
     <p role="status">{status}</p>
     <Collapsible.Content><form className="stack" onSubmit={submit}>
       <p>在项目目录运行 <code>node sync.js --login</code>，登录后导入 <code>.douyin-runtime/data/config.yaml</code>。</p>
@@ -88,7 +92,7 @@ function AuthorList({ authors, status, busy, start, reload }) {
           <button className="secondary" disabled={busy} onClick={() => start({ name: author.name, latest: author.videos > 0 }, author.url)}>
             {author.videos ? '获取最新' : '下载'}</button>
           <RowMenu name={author.name + ' 的操作'} disabled={saving} actions={[
-            { label: '查看主页', href: author.url },
+            { label: '查看主页', href: author.url, external: true },
             { label: '编辑主页', select: button => edit(button, author) },
             { label: '移出名单', danger: true, select: button => { trigger.current = button; setRemove(author); } },
           ]} />
@@ -215,9 +219,8 @@ export function Downloads() {
 
   const total = job?.total ? Math.max(job.total, job.processed) : 0;
   const result = job?.summary;
-  return <Layout title="下载作者视频"><div className="grid">
-    <div className="stack">
-      <section className="panel stack">
+  return <Layout title="下载作者视频"><div className="download-layout">
+      <section className="panel stack download-composer">
         <h2>新建下载</h2>
         <form className="stack" onSubmit={event => { event.preventDefault(); start({ url }, url); }}>
           <Field id="download-link" label="抖音主页链接或分享文案"><textarea id="download-link" ref={field}
@@ -236,8 +239,7 @@ export function Downloads() {
           total ? '已处理 ' + job.processed + ' / ' + total + ' 条作品' : ''}</p>
       </section>}
       </section>
-      <DouyinLogin />
-    </div>
-    <AuthorList authors={authors} status={authorStatus} busy={busy} start={start} reload={loadAuthors} />
+    <div className="download-authors"><AuthorList authors={authors} status={authorStatus} busy={busy} start={start} reload={loadAuthors} /></div>
+    <DouyinLogin />
   </div></Layout>;
 }
