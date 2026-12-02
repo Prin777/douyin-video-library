@@ -5,6 +5,7 @@ import { Roles } from './roles';
 import { Player } from './player';
 import './ui.css';
 import './player.css';
+import './workspace.css';
 
 const pages = {
   '/': [Player, '本地视频库'],
@@ -14,4 +15,5 @@ const pages = {
 };
 const [Page, title] = pages[location.pathname] || pages['/'];
 document.title = title;
+if (Page !== Player) document.body.classList.add('workspace-theme');
 createRoot(document.getElementById('app')).render(<Page />);

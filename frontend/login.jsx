@@ -21,7 +21,7 @@ export function Login() {
       setBusy(false);
     }
   }
-  return <main className="login"><form className="panel stack" onSubmit={submit}>
+  return <main className="login"><form className="stack" onSubmit={submit}>
     <h1>登录视频库</h1>
     <Field id="name" label="账号"><input id="name" name="name" autoComplete="username" required /></Field>
     <Field id="password" label="密码"><input id="password" name="password" type="password" autoComplete="current-password" required /></Field>

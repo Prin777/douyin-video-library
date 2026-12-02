@@ -1,0 +1,74 @@
+.workspace-theme {
+  --accent: #f0bf78;
+  --accent-fill: #e7ad61;
+  --accent-surface: #382b20;
+  --surface: #1b1a19;
+  --field: #141413;
+  --line: #393531;
+  --control-line: #4a433b;
+  --raised: #25231f;
+  --muted: #bdb6ac;
+  background: #151514;
+  color: #f3efe9;
+}
+
+.workspace-theme button { color: #281c10; }
+.workspace-theme .secondary,
+.workspace-theme .select,
+.workspace-theme .disclosure { color: inherit; }
+.workspace-theme .danger { color: #431b17; }
+.workspace-theme .topbar { background: #191816; }
+.workspace-theme .topbar nav a[aria-current] {
+  color: var(--accent);
+  background: transparent;
+  box-shadow: inset 0 -2px var(--accent);
+  border-radius: 0;
+}
+
+.workspace-theme .download-layout {
+  column-gap: clamp(20px, 4vw, 48px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.workspace-theme .download-composer {
+  border-radius: 4px 4px 10px 10px;
+  border-top: 2px solid var(--accent-fill);
+}
+.workspace-theme .download-composer textarea { min-height: 106px; }
+.author-directory { padding-block: 4px 0; }
+.author-directory .compact-list li { padding-inline: 2px; }
+.author-directory .compact-list li:last-child { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+
+.workspace-theme .tabs {
+  display: flex;
+  gap: 18px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.workspace-theme .tabs button { color: var(--muted); border-radius: 0; }
+.workspace-theme .tabs button[data-state=active] {
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: inset 0 -2px var(--accent);
+}
+.permissions-editor, .accounts-directory { width: min(100%, 880px); }
+.permissions-editor > form { gap: 20px; }
+.permissions-editor .permission-list { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0 0; }
+.permissions-editor .checks { grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); gap: 0 16px; }
+.permissions-editor .checks .check-row { border-bottom: 1px solid var(--line); padding-block: 10px; }
+
+.workspace-theme .login form { padding: 0; width: min(100%, 340px); }
+.workspace-theme .login h1 {
+  width: fit-content;
+  border-bottom: 2px solid var(--accent-fill);
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+}
+.workspace-theme .login button:not(.check) { margin-top: 4px; }
+
+@media (max-width: 720px) {
+  .workspace-theme .download-layout { grid-template-columns: minmax(0, 1fr); }
+}

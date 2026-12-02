@@ -52,7 +52,7 @@ function RoleEditor({ config, save, busy, status, clearStatus }) {
     }
   }
 
-  return <section className="panel stack">
+  return <section className="permissions-editor stack">
       <div className="section-heading"><h2>修改角色权限</h2>
         <Dialog.Root open={creating} onOpenChange={open => {
           if (busy) return;
@@ -124,7 +124,7 @@ function Accounts({ config, save, busy, showRoles, status }) {
     if (await save({ action: 'user', name: fields.get('name'), role, password: fields.get('password') }, setError)) setEditor(null);
   }
 
-  return <section className="panel stack">
+  return <section className="accounts-directory stack">
     <div className="section-heading"><h2>现有账号</h2>
       <button ref={addButton} disabled={busy} onClick={event => edit(event.currentTarget)}>新建账号</button>
     </div>

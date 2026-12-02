@@ -77,7 +77,7 @@ function AuthorList({ authors, status, busy, start, reload }) {
     }
   }
 
-  return <section className="panel stack">
+  return <section className="author-directory stack">
     <div className="section-heading"><h2>下载作者名单</h2>
       <button ref={addButton} className="secondary" disabled={saving} onClick={event => edit(event.currentTarget, {})}>保存作者主页</button>
     </div>
